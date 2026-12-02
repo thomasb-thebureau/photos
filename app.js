@@ -240,7 +240,7 @@
     html += '<button class="shot" data-a="L" data-l="allumee" data-new="1"><div class="th">+</div><div class="sn">Ajouter une photo libre<span class="req opt">Option</span><small>Détail, rangement, vue extérieure…</small></div><span class="act">Ajouter</span></button>';
     $('shots').innerHTML = html;
     var sent = Object.keys(S.jobs).filter(function (j) { return j.indexOf(b.ref + '|') === 0 && S.jobs[j].st === 'ok'; }).length;
-    $('offState').innerHTML = sent ? '<div class="okbox"><b>✓ Envoyée' + (sent > 1 ? 's' : '') + ' dans le Drive</b><small>Photos des bureaux › ' + esc(siteLbl(b.site)) + ' › ' + esc(b.ref) + ' · ' + sent + ' photo' + (sent > 1 ? 's' : '') + (DEMO ? ' (démonstration)' : '') + '</small></div>' : '';
+    $('offState').innerHTML = sent ? '<div class="okbox"><b>✓ Envoyée' + (sent > 1 ? 's' : '') + ' dans le Drive</b><small>PHOTOS DES BUREAUX › ' + esc(siteLbl(b.site)) + ' › ' + esc(b.ref) + ' · ' + sent + ' photo' + (sent > 1 ? 's' : '') + (DEMO ? ' (démonstration)' : '') + '</small></div>' : '';
     var nx = nextOffice(b);
     $('nextBtn').style.display = nx ? '' : 'none';
     if (nx) { $('nextBtn').textContent = 'Bureau suivant : ' + nx.ref + ' →'; $('nextBtn').dataset.ref = nx.ref; }
