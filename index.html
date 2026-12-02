@@ -42,6 +42,11 @@ button{font-family:inherit;cursor:pointer;color:inherit;-webkit-appearance:none;
 #vLogin .err{background:rgba(255,255,255,.12);color:#fff}
 /* En-tête */
 .top{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid var(--or);background:var(--blanc);position:sticky;top:0;z-index:5}
+/* iPhone (Safari iOS 26) : la zone sous la barre d'état est estompée ; on y laisse uniquement le fond blanc */
+@supports (padding: max(0px)) { @media (max-width: 999px) {
+  .top{padding-top:max(26px, calc(env(safe-area-inset-top) + 24px));min-height:calc(env(safe-area-inset-top) + 64px)}
+}}
+html{background:var(--blanc)}
 .top img{height:22px}
 .who{font-size:9px;font-weight:600;letter-spacing:.18em;color:var(--or2);text-transform:uppercase;background:none;border:0}
 .back{background:none;border:0;font-size:12px;font-weight:600;color:var(--or2);display:flex;align-items:center;gap:6px}
