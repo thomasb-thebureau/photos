@@ -27,11 +27,12 @@ var HEADERS = ['Site', 'Bureau', 'Angle', 'Lumière', 'Fichier', 'Lien', 'ID fic
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
-    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 2 });
+    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 3 });
     /* Diagnostic sans secret : indique seulement si CLIENT_ID est renseigné et s'il correspond à l'application */
     if (p.action === 'diag') { var cid = clientId_(); return json_({ ok: true, version: 2, clientIdSet: !!cid, clientIdMatches: !!cid && cid === String(p.cid || '').trim(), indexSet: !!PropertiesService.getScriptProperties().getProperty('INDEX_ID') }); }
     var user = verify_(p.idToken);
     if (p.action === 'status') return json_({ ok: true, user: user.email, refs: status_() });
+    if (p.action === 'thumbs') return json_({ ok: true, thumbs: thumbs_(String(p.ref || '')) });
     return json_({ ok: false, error: 'action inconnue' });
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err), auth: !!err.auth });
@@ -86,6 +87,18 @@ function upload_(b, user) {
   } finally { lock.releaseLock(); }
 
   return { ok: true, id: file.getId(), url: file.getUrl(), name: name };
+}
+
+/* Vignettes d'un bureau (aperçus dans l'application) : { A1_allumee: 'data:image/png;base64,…' } */
+function thumbs_(ref) {
+  var sh = index_(), n = sh.getLastRow(), out = {};
+  if (n < 2 || !ref) return out;
+  sh.getRange(2, 1, n - 1, HEADERS.length).getValues().forEach(function (r) {
+    if (String(r[1]) !== ref || r[2] === 'L' || !r[6]) return;
+    var key = r[2] + '_' + (r[3] === 'éteinte' ? 'eteinte' : 'allumee');
+    try { var b = DriveApp.getFileById(String(r[6])).getThumbnail(); if (b) out[key] = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) {}
+  });
+  return out;
 }
 
 /* État par bureau : { D104: { A1_allumee: {t, by, id}, ... } } */

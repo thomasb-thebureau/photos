@@ -22,7 +22,7 @@
   var REQUIRED = ['A1_allumee', 'A1_eteinte', 'A2_allumee'];
 
   var S = {
-    token: null, user: null, offices: [], status: {}, thumbs: {}, jobs: {},
+    token: null, user: null, offices: [], status: {}, thumbs: {}, jobs: {}, _thumbReq: {},
     site: null, showOcc: false, q: '', ref: null,
     cam: { angle: 'A1', light: 'allumee', stream: null, shot: null }
   };
@@ -73,9 +73,9 @@
 
   /* ====================== API (Apps Script) ====================== */
   function api(method, payload) {
-    if (DEMO) return new Promise(function (res) { setTimeout(function () { res(method === 'status' ? { ok: true, refs: S.status } : { ok: true, id: 'demo' }); }, 500); });
-    var p = method === 'status'
-      ? fetch(C.SCRIPT_URL + '?action=status&idToken=' + encodeURIComponent(S.token))
+    if (DEMO) return new Promise(function (res) { setTimeout(function () { res(method === 'status' ? { ok: true, refs: S.status } : (method === 'thumbs' ? { ok: true, thumbs: {} } : { ok: true, id: 'demo' })); }, 500); });
+    var p = (method === 'status' || method === 'thumbs')
+      ? fetch(C.SCRIPT_URL + '?action=' + method + '&idToken=' + encodeURIComponent(S.token) + (payload && payload.ref ? '&ref=' + encodeURIComponent(payload.ref) : ''))
       : fetch(C.SCRIPT_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action: 'upload', idToken: S.token }, payload)) });
     return p.then(function (r) { return r.json(); }).then(function (j) {
       if (!j.ok && j.auth) { logout(authMsg(j.error), true); throw new Error(j.error); }
@@ -143,11 +143,55 @@
 
   /* ====================== Bureau ====================== */
   function office(ref) { return S.offices.find(function (b) { return b.ref === ref; }); }
-  function openOffice(ref) { S.ref = ref; renderOffice(); show('vOffice'); }
-  function thumbSrc(ref, k) {
-    if (S.thumbs[ref] && S.thumbs[ref][k]) return S.thumbs[ref][k];
-    var r = st(ref)[k]; if (r && r.id && r.id !== 'demo') return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(r.id) + '&sz=w400';
-    return null;
+  function openOffice(ref) {
+    S.ref = ref; renderOffice(); show('vOffice');
+    idbForRef(ref).then(function (m) {
+      S.thumbs[ref] = Object.assign({}, m, S.thumbs[ref] || {});
+      if (S.ref === ref) renderOffice();
+      var miss = Object.keys(st(ref)).filter(function (k) { return k.indexOf('L_') !== 0 && !(S.thumbs[ref] || {})[k]; });
+      if (!miss.length || DEMO || S._thumbReq[ref]) return;
+      S._thumbReq[ref] = true;
+      api('thumbs', { ref: ref }).then(function (j) {
+        Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref] = S.thumbs[ref] || {}; if (!S.thumbs[ref][k]) { S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); } });
+        if (S.ref === ref) renderOffice();
+      }).catch(function () { S._thumbReq[ref] = false; });
+    });
+  }
+  function thumbSrc(ref, k) { return (S.thumbs[ref] && S.thumbs[ref][k]) || null; }
+
+  /* ---- Aperçus conservés sur le téléphone (IndexedDB) ---- */
+  var _db = null;
+  function db() {
+    if (_db) return _db;
+    _db = new Promise(function (res) {
+      try { var r = indexedDB.open('tb-photos', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('thumbs'); };
+        r.onsuccess = function () { res(r.result); }; r.onerror = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+    return _db;
+  }
+  function idbSet(k, v) { return db().then(function (d) { if (!d) return; try { d.transaction('thumbs', 'readwrite').objectStore('thumbs').put(v, k); } catch (e) {} }); }
+  function idbForRef(ref) {
+    return db().then(function (d) {
+      if (!d) return {};
+      return new Promise(function (res) {
+        var out = {}, req;
+        try { req = d.transaction('thumbs').objectStore('thumbs').openCursor(IDBKeyRange.bound(ref + '|', ref + '|\uffff')); } catch (e) { return res(out); }
+        req.onsuccess = function () { var c = req.result; if (c) { out[String(c.key).slice(ref.length + 1)] = c.value; c.continue(); } else res(out); };
+        req.onerror = function () { res(out); };
+      });
+    });
+  }
+  /* Aperçu réduit (900 px) : léger à garder et suffisant pour le cadrage en transparence */
+  function shrink(dataUrl) {
+    return new Promise(function (res) {
+      var im = new Image(); im.onload = function () {
+        var k = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.72));
+      }; im.onerror = function () { res(dataUrl); }; im.src = dataUrl;
+    });
   }
   function renderOffice() {
     var b = office(S.ref); if (!b) return show('vList');
@@ -160,7 +204,7 @@
       var k = key(s.a, s.l), src = thumbSrc(b.ref, k), ok = has(b.ref, k), job = S.jobs[b.ref + '|' + k];
       var state = job ? ('<div class="state ' + job.st + '">' + (job.st === 'up' ? 'Envoi en cours…' : (job.st === 'ok' ? '✓ Envoyée au Drive' : '⚠ Échec de l\'envoi · toucher pour réessayer')) + '</div>') : '';
       return '<button class="shot" data-a="' + s.a + '" data-l="' + s.l + '"' + (job && job.st === 'ko' ? ' data-retry="1"' : '') + '>'
-        + '<div class="th' + (src ? ' has' : '') + '">' + (src ? '<img src="' + esc(src) + '" alt="" onerror="this.remove()">' + (ok ? '<span class="ck">✓</span>' : '') : '+') + '</div>'
+        + '<div class="th' + (src ? ' has' : '') + '">' + (src ? '<img src="' + esc(src) + '" alt="" data-zoom="1">' + (ok ? '<span class="ck">✓</span>' : '') : '+') + '</div>'
         + '<div class="sn">' + s.a + ' · ' + ANGLES[s.a].name + '<span class="req' + (s.req ? '' : ' opt') + '">' + (s.req ? 'Requis' : (s.a === 'A3' ? 'Conseillé' : 'Option')) + '</span>'
         + '<small>' + (s.l === 'eteinte' ? '☾ Lumière éteinte' : '☀ Lumière allumée') + '</small>' + state + '</div>'
         + '<span class="act">' + (ok ? 'Refaire' : 'Prendre') + '</span></button>';
@@ -243,6 +287,7 @@
     var ref = S.ref, a = S.cam.angle, l = S.cam.light, data = S.cam.shot, b = office(ref);
     var k = a === 'L' ? ('L_' + Date.now()) : key(a, l);
     S.thumbs[ref] = S.thumbs[ref] || {}; S.thumbs[ref][k] = data;
+    shrink(data).then(function (sm) { if (S.thumbs[ref][k] === data) S.thumbs[ref][k] = sm; idbSet(ref + '|' + k, sm); });
     upload(b, a, l, k, data);
     $('cPrev').style.display = 'none';
     /* Enchaîne sur la prise suivante manquante, sinon retour au bureau */
@@ -265,6 +310,9 @@
   function refreshViews() { if ($('vOffice').classList.contains('on')) renderOffice(); if ($('vList').classList.contains('on')) renderList(); if ($('vCam').classList.contains('on')) renderCam(); }
   function closeCam() { stopStream(); renderOffice(); show('vOffice'); }
 
+  function zoom(src) { $('zoomImg').src = src; $('zoom').classList.add('on'); }
+  $('zoom').addEventListener('click', function () { $('zoom').classList.remove('on'); });
+
   /* ====================== Événements ====================== */
   $('sites').addEventListener('click', function (e) { var t = e.target.closest('[data-site]'); if (!t) return; S.site = t.dataset.site; S.q = ''; $('search').value = ''; renderList(); });
   $('search').addEventListener('input', function () { S.q = this.value; renderList(); });
@@ -273,7 +321,7 @@
   $('backBtn').addEventListener('click', function () { renderList(); show('vList'); });
   $('listBtn').addEventListener('click', function () { renderList(); show('vList'); });
   $('nextBtn').addEventListener('click', function () { openOffice(this.dataset.ref); });
-  $('shots').addEventListener('click', function (e) { var t = e.target.closest('.shot'); if (!t) return; if (t.dataset.retry) return retry(S.ref, t.dataset.a, t.dataset.l); openCam(t.dataset.a, t.dataset.l); });
+  $('shots').addEventListener('click', function (e) { var z = e.target.closest('[data-zoom]'); if (z) { e.stopPropagation(); return zoom(z.src); } var t = e.target.closest('.shot'); if (!t) return; if (t.dataset.retry) return retry(S.ref, t.dataset.a, t.dataset.l); openCam(t.dataset.a, t.dataset.l); });
   $('angBar').addEventListener('click', function (e) { var t = e.target.closest('[data-a]'); if (!t) return; S.cam.angle = t.dataset.a; if (t.dataset.a === 'L') S.cam.light = 'allumee'; renderCam(); });
   $('lightSeg').addEventListener('click', function (e) { var t = e.target.closest('[data-l]'); if (!t) return; S.cam.light = t.dataset.l; renderCam(); });
   $('shutBtn').addEventListener('click', capture);
