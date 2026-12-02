@@ -2,11 +2,11 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1E4035">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#FAFAFA">
 <meta name="robots" content="noindex,nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Photos TB">
 <title>Photos des bureaux · The Bureau</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -42,10 +42,7 @@ button{font-family:inherit;cursor:pointer;color:inherit;-webkit-appearance:none;
 #vLogin .err{background:rgba(255,255,255,.12);color:#fff}
 /* En-tête */
 .top{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid var(--or);background:var(--blanc);position:sticky;top:0;z-index:5}
-/* iPhone (Safari iOS 26) : la zone sous la barre d'état est estompée ; on y laisse uniquement le fond blanc */
-@supports (padding: max(0px)) { @media (max-width: 999px) {
-  .top{padding-top:max(26px, calc(env(safe-area-inset-top) + 24px));min-height:calc(env(safe-area-inset-top) + 64px)}
-}}
+/* iPhone (iOS 26) : pas de mode plein écran sous la barre d'état (évite le flou automatique en haut de page) */
 html{background:var(--blanc)}
 .top img{height:22px}
 .who{font-size:9px;font-weight:600;letter-spacing:.18em;color:var(--or2);text-transform:uppercase;background:none;border:0}
