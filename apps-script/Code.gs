@@ -27,7 +27,9 @@ var HEADERS = ['Site', 'Bureau', 'Angle', 'Lumière', 'Fichier', 'Lien', 'ID fic
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
-    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 1 });
+    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 2 });
+    /* Diagnostic sans secret : indique seulement si CLIENT_ID est renseigné et s'il correspond à l'application */
+    if (p.action === 'diag') { var cid = clientId_(); return json_({ ok: true, version: 2, clientIdSet: !!cid, clientIdMatches: !!cid && cid === String(p.cid || '').trim(), indexSet: !!PropertiesService.getScriptProperties().getProperty('INDEX_ID') }); }
     var user = verify_(p.idToken);
     if (p.action === 'status') return json_({ ok: true, user: user.email, refs: status_() });
     return json_({ ok: false, error: 'action inconnue' });
@@ -113,13 +115,17 @@ function verify_(idToken) {
   var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) deny('session expirée');
   var t = JSON.parse(res.getContentText());
-  var clientId = PropertiesService.getScriptProperties().getProperty('CLIENT_ID');
+  var clientId = clientId_();
   if (!clientId || t.aud !== clientId) deny('application non reconnue');
   if (t.hd !== DOMAIN || String(t.email_verified) !== 'true') deny('compte @' + DOMAIN + ' requis');
   if (Number(t.exp) * 1000 < Date.now()) deny('session expirée');
   var user = { email: t.email, name: t.name || t.email };
   cache.put('tok_' + idToken.slice(-40), JSON.stringify(user), 600);
   return user;
+}
+
+function clientId_() {
+  return String(PropertiesService.getScriptProperties().getProperty('CLIENT_ID') || '').trim().replace(/^["']|["']$/g, '').trim();
 }
 
 function index_() {

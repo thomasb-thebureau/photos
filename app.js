@@ -44,20 +44,26 @@
     return true;
   }
   function loginError(msg) { var e = $('loginErr'); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
-  function logout(msg) {
+  /* noAuto : après un refus du serveur, pas de reconnexion automatique (sinon boucle connexion / refus) */
+  function logout(msg, noAuto) {
     S.token = null; S.user = null;
     try { localStorage.removeItem('tb_ph_tok'); } catch (e) {}
     if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
     show('vLogin'); loginError(msg || '');
-    initGoogle();
+    initGoogle(noAuto);
   }
-  function initGoogle() {
+  var _gInit = false;
+  function initGoogle(noAuto) {
     if (DEMO) return;
     function go() {
-      google.accounts.id.initialize({ client_id: C.GOOGLE_CLIENT_ID, hd: C.DOMAIN, auto_select: true, ux_mode: 'popup',
-        callback: function (r) { if (r && r.credential && setToken(r.credential)) start(); } });
+      if (!_gInit) {
+        google.accounts.id.initialize({ client_id: C.GOOGLE_CLIENT_ID, hd: C.DOMAIN, auto_select: true, ux_mode: 'popup', itp_support: true,
+          callback: function (r) { loginError(''); if (r && r.credential && setToken(r.credential)) start(); } });
+        _gInit = true;
+      }
+      $('gBtn').innerHTML = '';
       google.accounts.id.renderButton($('gBtn'), { theme: 'outline', size: 'large', shape: 'rectangular', text: 'signin_with', locale: 'fr', width: 300 });
-      google.accounts.id.prompt();
+      if (!noAuto) google.accounts.id.prompt();
     }
     if (window.google && google.accounts && google.accounts.id) return go();
     var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = go;
@@ -72,10 +78,18 @@
       ? fetch(C.SCRIPT_URL + '?action=status&idToken=' + encodeURIComponent(S.token))
       : fetch(C.SCRIPT_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action: 'upload', idToken: S.token }, payload)) });
     return p.then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.ok && j.auth) { logout('Session expirée : reconnectez-vous.'); throw new Error(j.error); }
+      if (!j.ok && j.auth) { logout(authMsg(j.error), true); throw new Error(j.error); }
       if (!j.ok) throw new Error(j.error || 'Erreur');
       return j;
     });
+  }
+
+  function authMsg(err) {
+    var e = String(err || '');
+    if (/application non reconnue/.test(e)) return "Connexion refusée par le serveur : le script ne reconnaît pas l'application. Vérifiez la propriété CLIENT_ID du script Google (Paramètres du projet › Propriétés du script), puis redéployez une nouvelle version.";
+    if (/requis/.test(e)) return 'Connexion refusée : utilisez un compte @' + C.DOMAIN + '.';
+    if (/expir/.test(e)) return 'Connexion refusée : jeton Google refusé ou expiré. Réessayez ; si cela persiste, signalez « jeton refusé ».';
+    return 'Connexion refusée par le serveur : ' + e;
   }
 
   /* ====================== Données ====================== */
