@@ -20,18 +20,23 @@ var SITE_LABELS = { I: 'TB I', II: 'TB II', III: 'TB III', IV: 'TB IV' };
 var ANGLES = ['A1', 'A2', 'A3', 'L'];
 var LIGHTS = ['allumee', 'eteinte'];
 var INDEX_NAME = 'Index photos des bureaux';
-var HEADERS = ['Site', 'Bureau', 'Angle', 'Lumière', 'Fichier', 'Lien', 'ID fichier', 'Date', 'Auteur', 'Validée', 'Notes'];
+var HEADERS = ['Site', 'Bureau', 'Angle', 'Lumière', 'Fichier', 'Lien', 'ID fichier', 'Date', 'Auteur', 'Validée', 'Notes', 'Statut', 'Motif du refus', 'Photo principale', 'Revue par'];
+/* Colonnes (1 = A) */
+var C_FILE = 5, C_ID = 7, C_OK = 10, C_STATUT = 12, C_MOTIF = 13, C_MAIN = 14, C_BY = 15;
+/* Administrateurs (validation) : propriété du script ADMINS (adresses séparées par des virgules), sinon Thomas */
+var DEFAULT_ADMINS = 'thomas.bougeard@thebureau.paris';
 
 /* ----------------------------------------------------------------------- */
 
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
-    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 4 });
+    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 5 });
     /* Diagnostic sans secret : indique seulement si CLIENT_ID est renseigné et s'il correspond à l'application */
     if (p.action === 'diag') { var cid = clientId_(); return json_({ ok: true, version: 2, clientIdSet: !!cid, clientIdMatches: !!cid && cid === String(p.cid || '').trim(), indexSet: !!PropertiesService.getScriptProperties().getProperty('INDEX_ID') }); }
     var user = verify_(p.idToken);
-    if (p.action === 'status') return json_({ ok: true, user: user.email, refs: status_() });
+    if (p.action === 'status') return json_({ ok: true, user: user.email, admin: isAdmin_(user), refs: status_() });
+    if (p.action === 'image') return json_({ ok: true, data: image_(String(p.id || '')) });
     if (p.action === 'thumbs') return json_({ ok: true, thumbs: thumbs_(String(p.ref || '')) });
     return json_({ ok: false, error: 'action inconnue' });
   } catch (err) {
@@ -43,8 +48,10 @@ function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var user = verify_(body.idToken);
-    if (body.action !== 'upload') return json_({ ok: false, error: 'action inconnue' });
-    return json_(upload_(body, user));
+    if (body.action === 'upload') return json_(upload_(body, user));
+    if (body.action === 'review') { mustAdmin_(user); return json_(review_(body.items || [], user)); }
+    if (body.action === 'main') { mustAdmin_(user); return json_(setMain_(String(body.ref || ''), String(body.key || ''))); }
+    return json_({ ok: false, error: 'action inconnue' });
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err), auth: !!err.auth });
   }
@@ -78,10 +85,12 @@ function upload_(b, user) {
 
     var sh = index_();
     var now = Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM/yyyy HH:mm');
-    var row = [SITE_LABELS[site], ref, angle, light === 'eteinte' ? 'éteinte' : 'allumée', name, file.getUrl(), file.getId(), now, user.email, false, ''];
     var at = angle === 'L' ? -1 : findRow_(sh, ref, angle, light);
+    var keepMain = at > 0 ? sh.getRange(at, C_MAIN).getValue() === true : false;
+    var row = [SITE_LABELS[site], ref, angle, light === 'eteinte' ? 'éteinte' : 'allumée', name, file.getUrl(), file.getId(), now, user.email, false, '', 'à valider', '', keepMain, ''];
     if (at > 0) { sh.getRange(at, 1, 1, row.length).setValues([row]); }
     else { sh.appendRow(row); at = sh.getLastRow(); }
+    sh.getRange(at, C_MAIN).insertCheckboxes(); sh.getRange(at, C_MAIN).setValue(keepMain);
     sh.getRange(at, 10).insertCheckboxes(); /* Validée : décochée à chaque nouvelle prise */
     sh.getRange(at, 10).setValue(false);
   } finally { lock.releaseLock(); }
@@ -112,10 +121,64 @@ function status_() {
     if (!ref) return;
     out[ref] = out[ref] || {};
     var key = angle === 'L' ? ('L_' + r[4]) : (angle + '_' + light);
-    out[ref][key] = { t: String(r[7]), by: String(r[8]), id: String(r[6]), ok: r[9] === true };
+    out[ref][key] = { t: String(r[7]), by: String(r[8]), id: String(r[6]), st: stateOf_(r), why: String(r[C_MOTIF - 1] || ''), main: r[C_MAIN - 1] === true };
   });
   return out;
 }
+
+function stateOf_(r) {
+  if (r[C_OK - 1] === true) return 'ok';
+  return String(r[C_STATUT - 1] || '') === 'refusée' ? 'ko' : 'pending';
+}
+function keyOf_(r) { return r[2] === 'L' ? ('L_' + r[4]) : (r[2] + '_' + (r[3] === 'éteinte' ? 'eteinte' : 'allumee')); }
+function rowsOf_(sh, ref) {
+  var n = sh.getLastRow(), out = [];
+  if (n < 2) return out;
+  sh.getRange(2, 1, n - 1, HEADERS.length).getValues().forEach(function (r, i) { if (String(r[1]) === ref) out.push({ at: i + 2, r: r, key: keyOf_(r) }); });
+  return out;
+}
+
+/* Validation : items = [{ ref, key, decision: 'ok' | 'ko' | 'reset', why }] */
+function review_(items, user) {
+  var sh = index_(), done = 0, now = Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM/yyyy HH:mm');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    items.slice(0, 200).forEach(function (it) {
+      rowsOf_(sh, String(it.ref || '')).forEach(function (x) {
+        if (x.key !== String(it.key || '')) return;
+        var d = String(it.decision || '');
+        var ok = d === 'ok', statut = d === 'ok' ? 'validée' : (d === 'ko' ? 'refusée' : 'à valider');
+        sh.getRange(x.at, C_OK).setValue(ok);
+        sh.getRange(x.at, C_STATUT, 1, 2).setValues([[statut, d === 'ko' ? String(it.why || '').slice(0, 120) : '']]);
+        sh.getRange(x.at, C_BY).setValue(d === 'reset' ? '' : (user.email + ' · ' + now));
+        done++;
+      });
+    });
+  } finally { lock.releaseLock(); }
+  return { ok: true, updated: done };
+}
+
+/* Photo principale d'un bureau (vignette sur Team Lounge / Broker Lounge) */
+function setMain_(ref, key) {
+  var sh = index_(), found = false;
+  rowsOf_(sh, ref).forEach(function (x) { var m = x.key === key; if (m) found = true; sh.getRange(x.at, C_MAIN).insertCheckboxes(); sh.getRange(x.at, C_MAIN).setValue(m); });
+  if (!found) throw new Error('photo introuvable');
+  return { ok: true };
+}
+
+/* Image en grand (affichage plein écran) : uniquement un fichier présent dans l'index */
+function image_(id) {
+  var sh = index_(), n = sh.getLastRow();
+  if (!id || n < 2) throw new Error('photo introuvable');
+  var ids = sh.getRange(2, C_ID, n - 1, 1).getValues().map(function (r) { return String(r[0]); });
+  if (ids.indexOf(id) < 0) throw new Error('photo introuvable');
+  var b = DriveApp.getFileById(id).getBlob();
+  return 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes());
+}
+
+function admins_() { return String(PropertiesService.getScriptProperties().getProperty('ADMINS') || DEFAULT_ADMINS).toLowerCase().split(/[,;\s]+/).filter(String); }
+function isAdmin_(user) { return admins_().indexOf(String(user.email || '').toLowerCase()) >= 0; }
+function mustAdmin_(user) { if (!isAdmin_(user)) { var e = new Error('réservé à l\'administrateur'); throw e; } }
 
 /* ----------------------------------------------------------------------- */
 
@@ -144,7 +207,13 @@ function clientId_() {
 function index_() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('INDEX_ID');
-  if (id) { try { return SpreadsheetApp.openById(id).getSheets()[0]; } catch (e) { /* recréé ci-dessous */ } }
+  if (id) {
+    try {
+      var s0 = SpreadsheetApp.openById(id).getSheets()[0];
+      if (s0.getLastColumn() < HEADERS.length) s0.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold').setBackground('#1E4035').setFontColor('#F5EFE5');
+      return s0;
+    } catch (e) { /* recréé ci-dessous */ }
+  }
   var ss = SpreadsheetApp.create(INDEX_NAME);
   DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(ROOT_FOLDER_ID));
   var sh = ss.getSheets()[0];

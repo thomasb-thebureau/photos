@@ -15,7 +15,10 @@ les bureaux vides, angle par angle, et d'envoyer les photos dans le Drive de l'�
 - **Connexion** : compte Google @thebureau.paris (Google Identity Services).
 - **Envoi** : photo compressée sur le téléphone (2 000 px max, JPEG), puis transmise au script
   Apps Script (`apps-script/Code.gs`) qui la range dans le Drive et met à jour l'index (Google Sheet).
-- **Validation** : colonne « Validée » de l'index, avant toute publication sur Team Lounge / Broker Lounge.
+- **Validation** (ordinateur, onglet « Validation », réservé aux administrateurs — propriété `ADMINS` du script,
+  par défaut thomas.bougeard@thebureau.paris) : valider / refuser avec motif / photo principale, affichage en grand (← →, V, R).
+  Une photo refusée réapparaît « à reprendre » dans l'application des concierges.
+- **Envoi depuis l'ordinateur** (onglet « Envoyer des photos », toute l'équipe) : glisser-déposer, angle proposé automatiquement.
 
 Sans `config.js` complété, l'application tourne en **mode démonstration** (rien n'est envoyé).
 Mise en service : [`apps-script/INSTALLATION.md`](apps-script/INSTALLATION.md).
