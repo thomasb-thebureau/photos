@@ -1,0 +1,24 @@
+# photos.thebureau.paris
+
+Application web (pour téléphone) qui permet aux concierges de The Bureau de photographier
+les bureaux vides, angle par angle, et d'envoyer les photos dans le Drive de l'équipe
+(HOSPITALITY › ADMIN › Photos des bureaux).
+
+| Angle | Prise | Lumière | Statut |
+|---|---|---|---|
+| A1 | Depuis la porte | allumée + éteinte | requis |
+| A2 | Contrechamp | allumée | requis |
+| A3 | Vue fenêtre | allumée | conseillé |
+| Libre | Détail, rangement, vue… | au choix | option |
+
+- **Liste des bureaux** : lue en direct depuis `https://teamlounge.thebureau.paris/data.json`.
+- **Connexion** : compte Google @thebureau.paris (Google Identity Services).
+- **Envoi** : photo compressée sur le téléphone (2 000 px max, JPEG), puis transmise au script
+  Apps Script (`apps-script/Code.gs`) qui la range dans le Drive et met à jour l'index (Google Sheet).
+- **Validation** : colonne « Validée » de l'index, avant toute publication sur Team Lounge / Broker Lounge.
+
+Sans `config.js` complété, l'application tourne en **mode démonstration** (rien n'est envoyé).
+Mise en service : [`apps-script/INSTALLATION.md`](apps-script/INSTALLATION.md).
+
+Fichiers : `index.html` (écrans + styles), `app.js` (logique), `config.js` (URL du script et ID client),
+`sw.js` + `manifest.webmanifest` (ajout à l'écran d'accueil), `CNAME` (photos.thebureau.paris).

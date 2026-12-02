@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1E4035">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Photos TB">
+<title>Photos des bureaux · The Bureau</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--vert:#1E4035;--or:#B09438;--or2:#8A6A18;--orl:#D4B870;--creme:#F5EFE5;--blanc:#FAFAFA;--encre:#0F0F0F;--gris:#5a5248;--ligne:rgba(15,15,15,.08)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;background:var(--blanc);color:var(--encre);-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+.view{display:none;min-height:100%;flex-direction:column}
+.view.on{display:flex}
+.eye{font-size:10px;font-weight:600;letter-spacing:.2em;color:var(--or2);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.eye:before{content:'';width:20px;height:1px;background:var(--or);flex-shrink:0}
+.t{font-size:26px;font-weight:200;letter-spacing:-.02em;margin:6px 0 4px;line-height:1.1}
+.t b{font-weight:800;color:var(--or2)}
+.pad{padding:18px 18px calc(24px + env(safe-area-inset-bottom))}
+.demo{background:#8A6A18;color:#fff;font-size:11px;font-weight:600;text-align:center;padding:6px 12px;padding-top:calc(6px + env(safe-area-inset-top))}
+/* Connexion */
+#vLogin{background:var(--vert);color:var(--creme);justify-content:space-between;padding:calc(44px + env(safe-area-inset-top)) 26px calc(34px + env(safe-area-inset-bottom));position:relative;overflow:hidden}
+#vLogin .wm{position:absolute;right:-60px;top:140px;width:300px;opacity:.1;pointer-events:none}
+#vLogin .eye{color:var(--orl);margin-top:46px}#vLogin .eye:before{background:var(--orl)}
+#vLogin .t{font-size:36px;color:var(--creme);margin-top:14px}#vLogin .t b{color:var(--orl)}
+#vLogin p{font-size:14px;line-height:1.6;opacity:.85;margin-top:14px;max-width:420px}
+#gBtn{min-height:44px;display:flex;justify-content:center}
+.fine{font-size:11px;opacity:.75;text-align:center;margin-top:12px}
+.err{background:#fbe9e7;color:#8c1d18;font-size:12px;padding:10px 12px;margin-top:12px;border-radius:3px}
+#vLogin .err{background:rgba(255,255,255,.12);color:#fff}
+/* En-tête */
+.top{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid var(--or);background:var(--blanc);position:sticky;top:0;z-index:5}
+.top img{height:16px}
+.who{font-size:9px;font-weight:600;letter-spacing:.18em;color:var(--or2);text-transform:uppercase;background:none;border:0}
+.back{background:none;border:0;font-size:12px;font-weight:600;color:var(--or2);display:flex;align-items:center;gap:6px}
+/* Liste */
+.prog{height:6px;background:#eee6d6;border-radius:4px;overflow:hidden;margin:8px 0 3px}.prog i{display:block;height:100%;background:var(--vert);transition:width .4s}
+.pl{font-size:11px;color:var(--gris)}
+.sites{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0 8px}
+.site{border:1px solid rgba(138,106,24,.45);border-radius:2px;text-align:center;padding:8px 0;font-size:12px;font-weight:600;color:#5c4610;background:#fff}
+.site small{display:block;font-size:9.5px;font-weight:500;color:var(--or2);margin-top:2px}
+.site.on{background:rgba(176,148,56,.16);box-shadow:inset 0 0 0 1px var(--or);font-weight:800}
+.fl{font-size:9.5px;font-weight:700;letter-spacing:.16em;color:var(--or2);text-transform:uppercase;margin:16px 0 6px}
+.off{display:flex;align-items:center;gap:12px;padding:11px 12px;background:#fff;border:1px solid var(--ligne);margin-bottom:5px;width:100%;text-align:left}
+.off.done{background:#f3f7f4}
+.ref{background:var(--vert);color:var(--creme);border-radius:3px;font-size:11px;font-weight:700;padding:5px 8px;min-width:54px;text-align:center}
+.off.occ .ref{background:#8f8a80}
+.oi{flex:1;min-width:0}.oi b{font-size:13px;font-weight:700}.oi div{font-size:11px;color:var(--gris);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ang{display:flex;gap:3px;flex-shrink:0}.ang span{font-size:9px;font-weight:700;letter-spacing:.04em;border:1.5px solid #d9cfba;color:#b5a988;border-radius:3px;padding:3px 5px}
+.ang span.ok{background:var(--vert);border-color:var(--vert);color:var(--orl)}.ang span.half{border-color:var(--vert);color:var(--vert)}
+.tog{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--gris);margin-top:14px;background:none;border:0;width:100%;padding:6px 0}
+.sw{width:36px;height:20px;border-radius:20px;background:#d8d2c6;position:relative;transition:.2s}.sw i{position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.tog.on .sw{background:var(--vert)}.tog.on .sw i{left:18px}
+.search{width:100%;border:1px solid rgba(138,106,24,.45);border-radius:2px;padding:10px 12px;font-size:14px;font-family:inherit;margin-top:4px;background:#fff}
+.empty{font-size:13px;color:var(--gris);padding:20px 0;text-align:center}
+/* Bureau */
+.shots{display:flex;flex-direction:column;gap:6px;margin:14px 0}
+.shot{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--ligne);padding:8px;width:100%;text-align:left}
+.th{width:84px;height:56px;flex-shrink:0;background:#f1ece2;display:flex;align-items:center;justify-content:center;color:#b5a988;font-size:20px;overflow:hidden;position:relative;border:1.5px dashed #d0c4a8}
+.th.has{border:0}.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th .ck{position:absolute;right:3px;bottom:3px;background:var(--vert);color:var(--orl);font-size:10px;font-weight:800;border-radius:10px;padding:1px 5px}
+.sn{flex:1;min-width:0;font-size:12.5px;font-weight:700}.sn small{display:block;font-weight:400;font-size:11px;color:var(--gris);margin-top:2px}
+.req{font-size:8px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:var(--or);color:#fff;border-radius:20px;padding:2px 6px;margin-left:4px;vertical-align:1px}
+.req.opt{background:#cfc6b2}
+.act{font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--or2);flex-shrink:0}
+.state{font-size:11px;padding:2px 0}
+.state.up{color:var(--or2)}.state.ok{color:var(--vert)}.state.ko{color:#8c1d18}
+.okbox{background:#eef5f1;border-left:3px solid var(--vert);padding:10px 12px;font-size:12px;line-height:1.5;color:var(--vert)}
+.okbox small{display:block;color:var(--gris)}
+.btn{display:block;width:100%;text-align:center;background:var(--encre);color:var(--blanc);padding:15px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;border:0;margin-top:10px}
+.btn2{display:block;width:100%;text-align:center;border:1px solid var(--encre);background:none;color:var(--encre);padding:14px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin-top:8px}
+.note{font-size:11px;color:var(--gris);margin-top:16px;line-height:1.5}
+/* Caméra */
+#vCam{background:#000;color:#fff;position:fixed;inset:0;z-index:20}
+.chd{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 8px;font-size:14px}
+.chd b{font-size:15px}.chd button{background:none;border:0;color:#fff;font-size:20px;width:36px;height:36px}
+.angbar{display:flex;gap:4px;margin:0 12px}.angbar button{flex:1;background:none;border:0;border-bottom:2px solid #333;color:#9c8f6a;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:8px 0}
+.angbar button.on{color:#fff;border-color:var(--orl)}.angbar button.ok{color:var(--orl)}
+.seg{display:flex;margin:10px 12px 0;border:1px solid rgba(212,184,112,.6);border-radius:2px}
+.seg button{flex:1;background:none;border:0;color:var(--orl);padding:10px 0;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.seg button.on{background:var(--orl);color:var(--encre)}
+.vf{position:relative;flex:1;min-height:0;margin-top:10px;overflow:hidden;background:#111}
+.vf video,.vf .ghost{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vf .ghost{opacity:.35;pointer-events:none}
+.grid{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent calc(33.3% - .5px),rgba(255,255,255,.3) calc(33.3% - .5px),rgba(255,255,255,.3) calc(33.3% + .5px),transparent calc(33.3% + .5px),transparent calc(66.6% - .5px),rgba(255,255,255,.3) calc(66.6% - .5px),rgba(255,255,255,.3) calc(66.6% + .5px),transparent calc(66.6% + .5px)),linear-gradient(to bottom,transparent calc(33.3% - .5px),rgba(255,255,255,.3) calc(33.3% - .5px),rgba(255,255,255,.3) calc(33.3% + .5px),transparent calc(33.3% + .5px),transparent calc(66.6% - .5px),rgba(255,255,255,.3) calc(66.6% - .5px),rgba(255,255,255,.3) calc(66.6% + .5px),transparent calc(66.6% + .5px))}
+.hint{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:1.4;padding:8px 10px;border-radius:4px}
+.rot{position:absolute;left:10px;right:10px;top:10px;background:var(--or);color:#fff;font-size:12px;font-weight:700;padding:8px 10px;border-radius:4px;text-align:center;display:none}
+.camerr{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;font-size:13px;line-height:1.5}
+.cfoot{display:flex;align-items:center;justify-content:space-between;padding:14px 26px calc(20px + env(safe-area-inset-bottom))}
+.shut{width:74px;height:74px;border-radius:50%;border:4px solid #fff;background:none;display:flex;align-items:center;justify-content:center}
+.shut i{width:58px;height:58px;border-radius:50%;background:#fff;display:block;transition:transform .1s}.shut:active i{transform:scale(.9)}
+.cthumb{width:46px;height:46px;border-radius:4px;overflow:hidden;border:2px solid var(--orl);background:#222}.cthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.small{background:none;border:0;color:#fff;font-size:11px;width:56px;text-align:center;line-height:1.3}
+.cprev{position:absolute;inset:0;background:#000;display:none;flex-direction:column}
+.cprev img{flex:1;min-height:0;width:100%;object-fit:contain}
+.cprev .row{display:flex;gap:8px;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+.cprev .row button{flex:1;padding:15px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border:0}
+.toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--encre);color:#fff;font-size:12px;padding:10px 16px;border-radius:30px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+@media(min-width:700px){.view:not(#vLogin):not(#vCam){max-width:560px;margin:0 auto;width:100%}}
+</style>
+</head>
+<body>
+<div id="demoBar" class="demo" style="display:none">Mode démonstration · les photos ne sont pas envoyées au Drive</div>
+
+<!-- 1 · Connexion -->
+<section id="vLogin" class="view">
+  <img class="wm" src="/chevrons.svg" alt="">
+  <div>
+    <img src="/logo-white.svg" alt="The Bureau" style="height:22px">
+    <div class="eye">Espace concierges</div>
+    <div class="t">Photos<br><b>des bureaux.</b></div>
+    <p>Faites le tour des bureaux vides : 2 ou 3 angles guidés, lumière allumée et éteinte. Les photos rejoignent directement le Drive de l'équipe.</p>
+  </div>
+  <div>
+    <div id="gBtn"></div>
+    <div class="fine">Réservé aux comptes @thebureau.paris</div>
+    <div id="loginErr" class="err" style="display:none"></div>
+  </div>
+</section>
+
+<!-- 2 · Liste des bureaux -->
+<section id="vList" class="view">
+  <div class="top"><img src="/logo.svg" alt="The Bureau"><button class="who" id="whoBtn" title="Se déconnecter"></button></div>
+  <div class="pad">
+    <div class="eye">Tour des bureaux vides</div>
+    <div class="t" id="listTitle">Chargement…</div>
+    <div class="prog"><i id="progBar" style="width:0"></i></div>
+    <div class="pl" id="progTxt"></div>
+    <div class="sites" id="sites"></div>
+    <input class="search" id="search" type="search" placeholder="Rechercher une référence (ex. D104)" autocomplete="off">
+    <div id="offices"></div>
+    <button class="tog" id="occTog" type="button"><span>Afficher aussi les bureaux occupés</span><span class="sw"><i></i></span></button>
+    <div id="listErr" class="err" style="display:none"></div>
+  </div>
+</section>
+
+<!-- 3 · Bureau -->
+<section id="vOffice" class="view">
+  <div class="top"><button class="back" id="backBtn">‹ Liste</button><button class="who" id="whoBtn2"></button></div>
+  <div class="pad">
+    <div class="eye" id="offEye"></div>
+    <div class="t" id="offTitle"></div>
+    <div class="shots" id="shots"></div>
+    <div id="offState"></div>
+    <button class="btn" id="nextBtn"></button>
+    <button class="btn2" id="listBtn">Retour à la liste</button>
+    <p class="note">Les photos restent privées dans le Drive (HOSPITALITY › ADMIN › Photos des bureaux). Thomas les valide avant toute publication sur Team Lounge et Broker Lounge.</p>
+  </div>
+</section>
+
+<!-- 4 · Prise de vue -->
+<section id="vCam" class="view">
+  <div class="chd"><button id="camClose" aria-label="Fermer">✕</button><b id="camTitle"></b><span style="width:36px"></span></div>
+  <div class="angbar" id="angBar"></div>
+  <div class="seg" id="lightSeg"><button data-l="allumee">☀ Allumée</button><button data-l="eteinte">☾ Éteinte</button></div>
+  <div class="vf" id="vf">
+    <video id="video" playsinline autoplay muted></video>
+    <img class="ghost" id="ghost" alt="" style="display:none">
+    <div class="grid"></div>
+    <div class="rot" id="rotHint">Tournez le téléphone à l'horizontale</div>
+    <div class="hint" id="camHint"></div>
+    <div class="camerr" id="camErr"><div id="camErrTxt">Caméra indisponible.</div><button class="btn" id="fileBtn" style="max-width:260px">Utiliser l'appareil photo</button></div>
+  </div>
+  <div class="cfoot">
+    <div class="cthumb" id="camThumb"></div>
+    <button class="shut" id="shutBtn" aria-label="Prendre la photo"><i></i></button>
+    <button class="small" id="altBtn">Appareil<br>photo</button>
+  </div>
+  <div class="cprev" id="cPrev"><img id="cPrevImg" alt=""><div class="row"><button id="redoBtn" style="background:#333;color:#fff">Refaire</button><button id="keepBtn" style="background:var(--orl);color:var(--encre)">Garder et envoyer</button></div></div>
+  <input type="file" id="fileIn" accept="image/*" capture="environment" style="display:none">
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

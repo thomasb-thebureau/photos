@@ -1,0 +1,162 @@
+/**
+ * The Bureau · Photos des bureaux — service d'envoi vers Google Drive
+ * ---------------------------------------------------------------------------
+ * Reçoit les photos de l'application photos.thebureau.paris et les range dans :
+ *   HOSPITALITY › ADMIN › Photos des bureaux › TB IV › D104 › D104_A1_allumee.jpg
+ * Tient un index (Google Sheet « Index photos des bureaux ») avec une colonne
+ * « Validée » : seules les photos validées pourront être publiées plus tard sur
+ * Team Lounge et Broker Lounge.
+ *
+ * Sécurité : chaque requête porte le jeton Google (ID token) du concierge connecté.
+ * Le script vérifie qu'il est émis pour notre application (CLIENT_ID) et pour un
+ * compte @thebureau.paris. Aucun autre accès n'est possible.
+ *
+ * Installation : voir apps-script/INSTALLATION.md
+ */
+
+var ROOT_FOLDER_ID = '1m8pbnGzUApWMHasWVW_XoOAhUoIeiw6U'; // Photos des bureaux
+var DOMAIN = 'thebureau.paris';
+var SITE_LABELS = { I: 'TB I', II: 'TB II', III: 'TB III', IV: 'TB IV' };
+var ANGLES = ['A1', 'A2', 'A3', 'L'];
+var LIGHTS = ['allumee', 'eteinte'];
+var INDEX_NAME = 'Index photos des bureaux';
+var HEADERS = ['Site', 'Bureau', 'Angle', 'Lumière', 'Fichier', 'Lien', 'ID fichier', 'Date', 'Auteur', 'Validée', 'Notes'];
+
+/* ----------------------------------------------------------------------- */
+
+function doGet(e) {
+  try {
+    var p = (e && e.parameter) || {};
+    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 1 });
+    var user = verify_(p.idToken);
+    if (p.action === 'status') return json_({ ok: true, user: user.email, refs: status_() });
+    return json_({ ok: false, error: 'action inconnue' });
+  } catch (err) {
+    return json_({ ok: false, error: String(err.message || err), auth: !!err.auth });
+  }
+}
+
+function doPost(e) {
+  try {
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var user = verify_(body.idToken);
+    if (body.action !== 'upload') return json_({ ok: false, error: 'action inconnue' });
+    return json_(upload_(body, user));
+  } catch (err) {
+    return json_({ ok: false, error: String(err.message || err), auth: !!err.auth });
+  }
+}
+
+/* ----------------------------------------------------------------------- */
+
+function upload_(b, user) {
+  var site = String(b.site || ''), ref = String(b.ref || '').trim();
+  var angle = String(b.angle || ''), light = String(b.light || 'allumee');
+  if (!SITE_LABELS[site]) throw new Error('site invalide');
+  if (!/^[0-9A-Za-zÀ-ÿ ._\-]{1,40}$/.test(ref)) throw new Error('référence invalide');
+  if (ANGLES.indexOf(angle) < 0) throw new Error('angle invalide');
+  if (LIGHTS.indexOf(light) < 0) throw new Error('lumière invalide');
+  var data = String(b.data || '').replace(/^data:image\/jpeg;base64,/, '');
+  if (!data || data.length > 15 * 1024 * 1024) throw new Error('image absente ou trop lourde');
+
+  var bytes = Utilities.base64Decode(data);
+  var stamp = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyyMMdd-HHmmss');
+  var name = angle === 'L' ? (ref + '_libre_' + stamp + '.jpg') : (ref + '_' + angle + '_' + light + '.jpg');
+  var blob = Utilities.newBlob(bytes, 'image/jpeg', name);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var folder = sub_(sub_(DriveApp.getFolderById(ROOT_FOLDER_ID), SITE_LABELS[site]), ref);
+    /* Une nouvelle prise remplace l'ancienne (l'ancienne part à la corbeille du Drive) */
+    if (angle !== 'L') { var old = folder.getFilesByName(name); while (old.hasNext()) old.next().setTrashed(true); }
+    var file = folder.createFile(blob);
+    file.setDescription('Photo ' + ref + ' · ' + angle + ' · ' + light + ' · par ' + user.email);
+
+    var sh = index_();
+    var now = Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM/yyyy HH:mm');
+    var row = [SITE_LABELS[site], ref, angle, light === 'eteinte' ? 'éteinte' : 'allumée', name, file.getUrl(), file.getId(), now, user.email, false, ''];
+    var at = angle === 'L' ? -1 : findRow_(sh, ref, angle, light);
+    if (at > 0) { sh.getRange(at, 1, 1, row.length).setValues([row]); }
+    else { sh.appendRow(row); at = sh.getLastRow(); }
+    sh.getRange(at, 10).insertCheckboxes(); /* Validée : décochée à chaque nouvelle prise */
+    sh.getRange(at, 10).setValue(false);
+  } finally { lock.releaseLock(); }
+
+  return { ok: true, id: file.getId(), url: file.getUrl(), name: name };
+}
+
+/* État par bureau : { D104: { A1_allumee: {t, by, id}, ... } } */
+function status_() {
+  var sh = index_(), n = sh.getLastRow();
+  var out = {};
+  if (n < 2) return out;
+  var v = sh.getRange(2, 1, n - 1, HEADERS.length).getValues();
+  v.forEach(function (r) {
+    var ref = r[1], angle = r[2], light = r[3] === 'éteinte' ? 'eteinte' : 'allumee';
+    if (!ref) return;
+    out[ref] = out[ref] || {};
+    var key = angle === 'L' ? ('L_' + r[4]) : (angle + '_' + light);
+    out[ref][key] = { t: String(r[7]), by: String(r[8]), id: String(r[6]), ok: r[9] === true };
+  });
+  return out;
+}
+
+/* ----------------------------------------------------------------------- */
+
+function verify_(idToken) {
+  function deny(msg) { var e = new Error(msg); e.auth = true; throw e; }
+  if (!idToken) deny('connexion requise');
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('tok_' + idToken.slice(-40));
+  if (hit) return JSON.parse(hit);
+  var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) deny('session expirée');
+  var t = JSON.parse(res.getContentText());
+  var clientId = PropertiesService.getScriptProperties().getProperty('CLIENT_ID');
+  if (!clientId || t.aud !== clientId) deny('application non reconnue');
+  if (t.hd !== DOMAIN || String(t.email_verified) !== 'true') deny('compte @' + DOMAIN + ' requis');
+  if (Number(t.exp) * 1000 < Date.now()) deny('session expirée');
+  var user = { email: t.email, name: t.name || t.email };
+  cache.put('tok_' + idToken.slice(-40), JSON.stringify(user), 600);
+  return user;
+}
+
+function index_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('INDEX_ID');
+  if (id) { try { return SpreadsheetApp.openById(id).getSheets()[0]; } catch (e) { /* recréé ci-dessous */ } }
+  var ss = SpreadsheetApp.create(INDEX_NAME);
+  DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(ROOT_FOLDER_ID));
+  var sh = ss.getSheets()[0];
+  sh.setName('Photos');
+  sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold').setBackground('#1E4035').setFontColor('#F5EFE5');
+  sh.setFrozenRows(1);
+  props.setProperty('INDEX_ID', ss.getId());
+  return sh;
+}
+
+function findRow_(sh, ref, angle, light) {
+  var n = sh.getLastRow(); if (n < 2) return -1;
+  var v = sh.getRange(2, 2, n - 1, 3).getValues();
+  var l = light === 'eteinte' ? 'éteinte' : 'allumée';
+  for (var i = 0; i < v.length; i++) if (String(v[i][0]) === ref && v[i][1] === angle && v[i][2] === l) return i + 2;
+  return -1;
+}
+
+function sub_(parent, name) {
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* À lancer une fois à la main depuis l'éditeur : autorise l'accès au Drive et crée l'index. */
+function installer() {
+  DriveApp.getFolderById(ROOT_FOLDER_ID).getName();
+  var sh = index_();
+  Logger.log('Index prêt : ' + sh.getParent().getUrl());
+  Logger.log('CLIENT_ID configuré : ' + (PropertiesService.getScriptProperties().getProperty('CLIENT_ID') ? 'oui' : 'NON (voir INSTALLATION.md, étape 3)'));
+}
