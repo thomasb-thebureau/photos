@@ -27,7 +27,7 @@ var HEADERS = ['Site', 'Bureau', 'Angle', 'Lumière', 'Fichier', 'Lien', 'ID fic
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
-    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 3 });
+    if (p.action === 'ping') return json_({ ok: true, service: 'photos', version: 4 });
     /* Diagnostic sans secret : indique seulement si CLIENT_ID est renseigné et s'il correspond à l'application */
     if (p.action === 'diag') { var cid = clientId_(); return json_({ ok: true, version: 2, clientIdSet: !!cid, clientIdMatches: !!cid && cid === String(p.cid || '').trim(), indexSet: !!PropertiesService.getScriptProperties().getProperty('INDEX_ID') }); }
     var user = verify_(p.idToken);
@@ -94,8 +94,8 @@ function thumbs_(ref) {
   var sh = index_(), n = sh.getLastRow(), out = {};
   if (n < 2 || !ref) return out;
   sh.getRange(2, 1, n - 1, HEADERS.length).getValues().forEach(function (r) {
-    if (String(r[1]) !== ref || r[2] === 'L' || !r[6]) return;
-    var key = r[2] + '_' + (r[3] === 'éteinte' ? 'eteinte' : 'allumee');
+    if (String(r[1]) !== ref || !r[6]) return;
+    var key = r[2] === 'L' ? ('L_' + r[4]) : (r[2] + '_' + (r[3] === 'éteinte' ? 'eteinte' : 'allumee'));
     try { var b = DriveApp.getFileById(String(r[6])).getThumbnail(); if (b) out[key] = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) {}
   });
   return out;

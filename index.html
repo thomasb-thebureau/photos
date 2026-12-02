@@ -109,6 +109,7 @@ button{font-family:inherit;cursor:pointer;color:inherit;-webkit-appearance:none;
 .cprev .row button{flex:1;padding:15px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border:0}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:none;align-items:center;justify-content:center;padding:16px}.zoom.on{display:flex}.zoom img{max-width:100%;max-height:100%;object-fit:contain}
 .zoom span{position:absolute;top:calc(14px + env(safe-area-inset-top));right:16px;color:#fff;font-size:24px}
+.reauth{position:fixed;left:0;right:0;top:0;z-index:70;background:#8A6A18;color:#fff;font-size:12px;font-weight:600;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:none;align-items:center;justify-content:space-between;gap:12px}.reauth.on{display:flex}
 .toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--encre);color:#fff;font-size:12px;padding:10px 16px;border-radius:30px;opacity:0;transition:.25s;z-index:50;pointer-events:none;max-width:90%;text-align:center}
 .toast.on{opacity:1}
 @media(min-width:700px){.view:not(#vLogin):not(#vCam){max-width:560px;margin:0 auto;width:100%}}
@@ -186,6 +187,7 @@ button{font-family:inherit;cursor:pointer;color:inherit;-webkit-appearance:none;
 </section>
 
 <div class="zoom" id="zoom"><img id="zoomImg" alt=""><span>✕</span></div>
+<div class="reauth" id="reauth"><span>Connexion expirée : reconnectez-vous, les photos en attente repartiront seules.</span><div id="reauthBtn"></div></div>
 <div class="toast" id="toast"></div>
 <script src="/config.js"></script>
 <script src="/app.js"></script>

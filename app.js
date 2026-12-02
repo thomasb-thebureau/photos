@@ -58,7 +58,7 @@
     function go() {
       if (!_gInit) {
         google.accounts.id.initialize({ client_id: C.GOOGLE_CLIENT_ID, hd: C.DOMAIN, auto_select: true, ux_mode: 'popup', itp_support: true,
-          callback: function (r) { loginError(''); if (r && r.credential && setToken(r.credential)) start(); } });
+          callback: function (r) { loginError(''); if (!(r && r.credential && setToken(r.credential))) return; if (S._started) { $('reauth').classList.remove('on'); retryAuthJobs(); toast('Reconnecté · envoi des photos en attente'); } else start(); } });
         _gInit = true;
       }
       $('gBtn').innerHTML = '';
@@ -78,12 +78,26 @@
       ? fetch(C.SCRIPT_URL + '?action=' + method + '&idToken=' + encodeURIComponent(S.token) + (payload && payload.ref ? '&ref=' + encodeURIComponent(payload.ref) : ''))
       : fetch(C.SCRIPT_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action: 'upload', idToken: S.token }, payload)) });
     return p.then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.ok && j.auth) { logout(authMsg(j.error), true); throw new Error(j.error); }
+      if (!j.ok && j.auth) {
+        if (S._started && !/non reconnue|requis/.test(j.error || '')) { var e = new Error('connexion expirée'); e.auth = true; reauth(); throw e; }
+        logout(authMsg(j.error), true); throw new Error(j.error);
+      }
       if (!j.ok) throw new Error(j.error || 'Erreur');
       return j;
     });
   }
 
+  /* Jeton expiré en cours de tournée : bandeau de reconnexion, les photos restent en attente puis repartent seules */
+  function reauth() {
+    if (DEMO || $('reauth').classList.contains('on')) return;
+    $('reauth').classList.add('on');
+    if (window.google && google.accounts && google.accounts.id) {
+      $('reauthBtn').innerHTML = '';
+      google.accounts.id.renderButton($('reauthBtn'), { theme: 'filled_black', size: 'medium', text: 'continue_with', locale: 'fr' });
+      google.accounts.id.prompt();
+    }
+  }
+  function retryAuthJobs() { Object.keys(S.jobs).forEach(function (id) { var j = S.jobs[id]; if (j.st === 'ko' && j.auth) upload(j.b, j.a, j.l, j.k, j.data); }); }
   function authMsg(err) {
     var e = String(err || '');
     if (/application non reconnue/.test(e)) return "Connexion refusée par le serveur : le script ne reconnaît pas l'application. Vérifiez la propriété CLIENT_ID du script Google (Paramètres du projet › Propriétés du script), puis redéployez une nouvelle version.";
@@ -148,7 +162,7 @@
     idbForRef(ref).then(function (m) {
       S.thumbs[ref] = Object.assign({}, m, S.thumbs[ref] || {});
       if (S.ref === ref) renderOffice();
-      var miss = Object.keys(st(ref)).filter(function (k) { return k.indexOf('L_') !== 0 && !(S.thumbs[ref] || {})[k]; });
+      var miss = Object.keys(st(ref)).filter(function (k) { return !(S.thumbs[ref] || {})[k]; });
       if (!miss.length || DEMO || S._thumbReq[ref]) return;
       S._thumbReq[ref] = true;
       api('thumbs', { ref: ref }).then(function (j) {
@@ -171,6 +185,7 @@
     });
     return _db;
   }
+  function idbDel(k) { return db().then(function (d) { if (!d) return; try { d.transaction('thumbs', 'readwrite').objectStore('thumbs').delete(k); } catch (e) {} }); }
   function idbSet(k, v) { return db().then(function (d) { if (!d) return; try { d.transaction('thumbs', 'readwrite').objectStore('thumbs').put(v, k); } catch (e) {} }); }
   function idbForRef(ref) {
     return db().then(function (d) {
@@ -202,21 +217,33 @@
     var slots = SLOTS.concat(extra);
     var html = slots.map(function (s) {
       var k = key(s.a, s.l), src = thumbSrc(b.ref, k), ok = has(b.ref, k), job = S.jobs[b.ref + '|' + k];
-      var state = job ? ('<div class="state ' + job.st + '">' + (job.st === 'up' ? 'Envoi en cours…' : (job.st === 'ok' ? '✓ Envoyée au Drive' : '⚠ Échec de l\'envoi · toucher pour réessayer')) + '</div>') : '';
-      return '<button class="shot" data-a="' + s.a + '" data-l="' + s.l + '"' + (job && job.st === 'ko' ? ' data-retry="1"' : '') + '>'
+      var state = jobState(job);
+      return '<button class="shot" data-a="' + s.a + '" data-l="' + s.l + '" data-k="' + k + '"' + (job && job.st === 'ko' ? ' data-retry="1"' : '') + '>'
         + '<div class="th' + (src ? ' has' : '') + '">' + (src ? '<img src="' + esc(src) + '" alt="" data-zoom="1">' + (ok ? '<span class="ck">✓</span>' : '') : '+') + '</div>'
         + '<div class="sn">' + s.a + ' · ' + ANGLES[s.a].name + '<span class="req' + (s.req ? '' : ' opt') + '">' + (s.req ? 'Requis' : (s.a === 'A3' ? 'Conseillé' : 'Option')) + '</span>'
         + '<small>' + (s.l === 'eteinte' ? '☾ Lumière éteinte' : '☀ Lumière allumée') + '</small>' + state + '</div>'
         + '<span class="act">' + (ok ? 'Refaire' : 'Prendre') + '</span></button>';
     }).join('');
-    var libres = Object.keys(st(b.ref)).filter(function (k) { return k.indexOf('L_') === 0; }).length + Object.keys(S.thumbs[b.ref] || {}).filter(function (k) { return k.indexOf('L_') === 0; }).length;
-    html += '<button class="shot" data-a="L" data-l="allumee"><div class="th">+</div><div class="sn">Photo libre<span class="req opt">Option</span><small>' + (libres ? libres + ' photo' + (libres > 1 ? 's' : '') + ' · ' : '') + 'Détail, rangement, vue extérieure…</small></div><span class="act">Ajouter</span></button>';
+    var lk = {}; Object.keys(st(b.ref)).concat(Object.keys(S.thumbs[b.ref] || {})).forEach(function (k) { if (k.indexOf('L_') === 0) lk[k] = 1; });
+    Object.keys(lk).sort().forEach(function (k, i) {
+      var src = thumbSrc(b.ref, k), job = S.jobs[b.ref + '|' + k];
+      html += '<button class="shot" data-a="L" data-l="allumee" data-k="' + esc(k) + '"' + (job && job.st === 'ko' ? ' data-retry="1"' : '') + '>'
+        + '<div class="th' + (src ? ' has' : '') + '">' + (src ? '<img src="' + esc(src) + '" alt="" data-zoom="1"><span class="ck">✓</span>' : '✓') + '</div>'
+        + '<div class="sn">Photo libre ' + (i + 1) + '<span class="req opt">Option</span><small>Détail, rangement, vue…</small>' + jobState(job) + '</div>'
+        + '<span class="act">' + (job && job.st === 'ko' ? 'Réessayer' : '') + '</span></button>';
+    });
+    html += '<button class="shot" data-a="L" data-l="allumee" data-new="1"><div class="th">+</div><div class="sn">Ajouter une photo libre<span class="req opt">Option</span><small>Détail, rangement, vue extérieure…</small></div><span class="act">Ajouter</span></button>';
     $('shots').innerHTML = html;
     var sent = Object.keys(S.jobs).filter(function (j) { return j.indexOf(b.ref + '|') === 0 && S.jobs[j].st === 'ok'; }).length;
     $('offState').innerHTML = sent ? '<div class="okbox"><b>✓ Envoyée' + (sent > 1 ? 's' : '') + ' dans le Drive</b><small>Photos des bureaux › ' + esc(siteLbl(b.site)) + ' › ' + esc(b.ref) + ' · ' + sent + ' photo' + (sent > 1 ? 's' : '') + (DEMO ? ' (démonstration)' : '') + '</small></div>' : '';
     var nx = nextOffice(b);
     $('nextBtn').style.display = nx ? '' : 'none';
     if (nx) { $('nextBtn').textContent = 'Bureau suivant : ' + nx.ref + ' →'; $('nextBtn').dataset.ref = nx.ref; }
+  }
+  function jobState(job) {
+    if (!job) return '';
+    var t = job.st === 'up' ? 'Envoi en cours…' : (job.st === 'ok' ? '✓ Envoyée au Drive' : (job.auth ? '⏸ En attente de reconnexion' : '⚠ Échec de l\'envoi · toucher pour réessayer'));
+    return '<div class="state ' + job.st + '">' + t + '</div>';
   }
   function siteLbl(id) { var s = SITES.find(function (x) { return x.id === id; }); return s ? s.lbl : id; }
   function nextOffice(b) {
@@ -298,15 +325,20 @@
   function upload(b, a, l, k, data) {
     var id = b.ref + '|' + k, job = S.jobs[id] = { st: 'up', b: b, a: a, l: l, k: k, data: data };
     refreshViews();
+    if (!DEMO && S.user && S.user.exp - Date.now() < 60 * 1000) { job.st = 'ko'; job.auth = true; refreshViews(); reauth(); return; }
     api('upload', { site: b.site, ref: b.ref, angle: a, light: l, data: data }).then(function (j) {
-      job.st = 'ok'; S.status[b.ref] = S.status[b.ref] || {};
-      if (a !== 'L') S.status[b.ref][k] = { id: j.id, t: new Date().toLocaleString('fr-FR'), by: S.user ? S.user.email : '' };
+      job.st = 'ok'; job.auth = false; S.status[b.ref] = S.status[b.ref] || {};
+      var fk = k;
+      if (a === 'L' && j.name) {  /* clé définitive = nom du fichier (identique après rechargement) */
+        fk = 'L_' + j.name;
+        if (S.thumbs[b.ref] && S.thumbs[b.ref][k]) { S.thumbs[b.ref][fk] = S.thumbs[b.ref][k]; delete S.thumbs[b.ref][k]; idbDel(b.ref + '|' + k); idbSet(b.ref + '|' + fk, S.thumbs[b.ref][fk]); }
+        delete S.jobs[id]; job.k = fk; S.jobs[b.ref + '|' + fk] = job;
+      }
+      S.status[b.ref][fk] = { id: j.id, t: new Date().toLocaleString('fr-FR'), by: S.user ? S.user.email : '' };
       refreshViews();
-    }).catch(function (e) { job.st = 'ko'; job.err = e.message; refreshViews(); toast('Échec de l\'envoi de ' + b.ref + ' · ' + a + ' : ' + e.message); });
+    }).catch(function (e) { job.st = 'ko'; job.err = e.message; job.auth = !!e.auth; refreshViews(); if (!e.auth) toast('Échec de l\'envoi de ' + b.ref + ' · ' + a + ' : ' + e.message); });
   }
-  function retry(ref, a, l) {
-    var k = key(a, l), job = S.jobs[ref + '|' + k]; if (job) upload(job.b, job.a, job.l, job.k, job.data);
-  }
+  function retry(ref, k) { var job = S.jobs[ref + '|' + k]; if (job) upload(job.b, job.a, job.l, job.k, job.data); }
   function refreshViews() { if ($('vOffice').classList.contains('on')) renderOffice(); if ($('vList').classList.contains('on')) renderList(); if ($('vCam').classList.contains('on')) renderCam(); }
   function closeCam() { stopStream(); renderOffice(); show('vOffice'); }
 
@@ -321,7 +353,7 @@
   $('backBtn').addEventListener('click', function () { renderList(); show('vList'); });
   $('listBtn').addEventListener('click', function () { renderList(); show('vList'); });
   $('nextBtn').addEventListener('click', function () { openOffice(this.dataset.ref); });
-  $('shots').addEventListener('click', function (e) { var z = e.target.closest('[data-zoom]'); if (z) { e.stopPropagation(); return zoom(z.src); } var t = e.target.closest('.shot'); if (!t) return; if (t.dataset.retry) return retry(S.ref, t.dataset.a, t.dataset.l); openCam(t.dataset.a, t.dataset.l); });
+  $('shots').addEventListener('click', function (e) { var z = e.target.closest('[data-zoom]'); if (z) { e.stopPropagation(); return zoom(z.src); } var t = e.target.closest('.shot'); if (!t) return; if (t.dataset.retry) return retry(S.ref, t.dataset.k); if (t.dataset.a === 'L' && !t.dataset.new) return; openCam(t.dataset.a, t.dataset.l); });
   $('angBar').addEventListener('click', function (e) { var t = e.target.closest('[data-a]'); if (!t) return; S.cam.angle = t.dataset.a; if (t.dataset.a === 'L') S.cam.light = 'allumee'; renderCam(); });
   $('lightSeg').addEventListener('click', function (e) { var t = e.target.closest('[data-l]'); if (!t) return; S.cam.light = t.dataset.l; renderCam(); });
   $('shutBtn').addEventListener('click', capture);
@@ -337,6 +369,7 @@
 
   /* ====================== Démarrage ====================== */
   function start() {
+    S._started = true;
     var who = DEMO ? 'Démonstration' : ('Photos · ' + (S.user.name || '').split(' ')[0]);
     $('whoBtn').textContent = who; $('whoBtn2').textContent = who;
     show('vList'); $('listTitle').textContent = 'Chargement…';
