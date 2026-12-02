@@ -7,9 +7,9 @@ les bureaux vides, angle par angle, et d'envoyer les photos dans le Drive de l'�
 | Angle | Prise | Lumière | Statut |
 |---|---|---|---|
 | A1 | Depuis la porte | allumée + éteinte | requis |
-| A2 | Contrechamp | allumée | requis |
-| A3 | Vue fenêtre | allumée | conseillé |
-| Libre | Détail, rangement, vue… | au choix | option |
+| A2 | Contrechamp | allumée + éteinte | requis |
+| A3 | Vue fenêtre | allumée + éteinte | requis |
+| Libre | Détail, rangement, vue… (plusieurs possibles) | au choix | option |
 
 - **Liste des bureaux** : lue en direct depuis `https://teamlounge.thebureau.paris/data.json`.
 - **Connexion** : compte Google @thebureau.paris (Google Identity Services).
