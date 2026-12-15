@@ -169,14 +169,17 @@
       S.thumbs[ref] = Object.assign({}, m, S.thumbs[ref] || {});
       if (S.ref === ref) renderOffice();
       var miss = Object.keys(st(ref)).filter(function (k) { return !(S.thumbs[ref] || {})[k]; });
-      if (!miss.length || DEMO || S._thumbReq[ref]) return;
+      if ((!miss.length && _thFresh[ref]) || DEMO || S._thumbReq[ref]) return;
       S._thumbReq[ref] = true;
       api('thumbs', { ref: ref }).then(function (j) {
-        Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref] = S.thumbs[ref] || {}; if (!S.thumbs[ref][k]) { S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); } });
+        _thFresh[ref] = true;
+        Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref] = S.thumbs[ref] || {}; S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); });
         if (S.ref === ref) renderOffice();
       }).catch(function () { S._thumbReq[ref] = false; });
     });
   }
+  /* vignettes rechargées depuis le Drive une fois par session (photos retouchées sur le Drive) */
+  var _thFresh = {};
   function thumbSrc(ref, k) { return (S.thumbs[ref] && S.thumbs[ref][k]) || null; }
 
   /* ---- Aperçus conservés sur le téléphone (IndexedDB) ---- */
@@ -542,13 +545,14 @@
   var _adLoading = {};
   function loadAdminThumbs(ref) {
     var miss = Object.keys(S.status[ref] || {}).filter(function (k) { return !thumbSrc(ref, k); });
-    if (!miss.length || _adLoading[ref] || DEMO) return;
+    if ((!miss.length && _thFresh[ref]) || _adLoading[ref] || DEMO) return;
     _adLoading[ref] = true;
     idbForRef(ref).then(function (m) {
       S.thumbs[ref] = Object.assign({}, m, S.thumbs[ref] || {});
-      if (!Object.keys(S.status[ref]).some(function (k) { return !thumbSrc(ref, k); })) { _adLoading[ref] = false; return renderAdminSoon(); }
+      if (_thFresh[ref] && !Object.keys(S.status[ref]).some(function (k) { return !thumbSrc(ref, k); })) { _adLoading[ref] = false; return renderAdminSoon(); }
       return api('thumbs', { ref: ref }).then(function (j) {
-        Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref][k] = S.thumbs[ref][k] || j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); });
+        _thFresh[ref] = true;
+        Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); });
         _adLoading[ref] = false; renderAdminSoon();
       });
     }).catch(function () { _adLoading[ref] = 'ko'; });
@@ -674,7 +678,7 @@
     if (DK.io) DK.io.disconnect();
     if ('IntersectionObserver' in window) {
       DK.io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { DK.io.unobserve(e.target); var r = e.target.dataset.ref; if (Object.keys(st(r)).length) loadThumbsFor(r); } }); }, { rootMargin: '300px' });
-      [].forEach.call($('dkGrid').querySelectorAll('.card'), function (c) { if (!c.querySelector('img')) DK.io.observe(c); });
+      [].forEach.call($('dkGrid').querySelectorAll('.card'), function (c) { if (!c.querySelector('img') || !_thFresh[c.dataset.ref]) DK.io.observe(c); });
     }
     deskSync();
   }
@@ -683,8 +687,8 @@
     if (_thL[ref] || DEMO) return; _thL[ref] = true;
     idbForRef(ref).then(function (m) {
       S.thumbs[ref] = Object.assign({}, m, S.thumbs[ref] || {});
-      if (!Object.keys(st(ref)).some(function (k) { return !thumbSrc(ref, k); })) return;
-      return api('thumbs', { ref: ref }).then(function (j) { Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref][k] = S.thumbs[ref][k] || j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); }); });
+      if (_thFresh[ref] && !Object.keys(st(ref)).some(function (k) { return !thumbSrc(ref, k); })) return;
+      return api('thumbs', { ref: ref }).then(function (j) { _thFresh[ref] = true; Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); }); });
     }).then(function () { _thL[ref] = false; deskRefreshSoon(); }).catch(function () { _thL[ref] = 'ko'; });
   }
   var _dkT = null; function deskRefreshSoon() { clearTimeout(_dkT); _dkT = setTimeout(function () { if ($('vDash').classList.contains('on')) renderDash(); if ($('drawer').classList.contains('on')) renderDrawer(); if ($('vAdmin').classList.contains('on')) renderAdmin(); }, 150); }
