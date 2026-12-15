@@ -173,13 +173,18 @@
       S._thumbReq[ref] = true;
       api('thumbs', { ref: ref }).then(function (j) {
         _thFresh[ref] = true;
-        Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref] = S.thumbs[ref] || {}; S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); });
-        if (S.ref === ref) renderOffice();
+        S.thumbs[ref] = S.thumbs[ref] || {};
+        Promise.all(Object.keys(j.thumbs || {}).map(function (k) { return putThumb(ref, k, j.thumbs[k]); })).then(function () { if (S.ref === ref) renderOffice(); });
       }).catch(function () { S._thumbReq[ref] = false; });
     });
   }
   /* vignettes rechargées depuis le Drive une fois par session (photos retouchées sur le Drive) */
   var _thFresh = {};
+  /* range une vignette ; une image d'origine (photo à orientation EXIF) est d'abord réduite par le navigateur, qui la remet à l'endroit */
+  function putThumb(ref, k, v) {
+    if (!v) return Promise.resolve();
+    return (v.length > 150000 ? shrink(v) : Promise.resolve(v)).then(function (t) { S.thumbs[ref] = S.thumbs[ref] || {}; S.thumbs[ref][k] = t; idbSet(ref + '|' + k, t); });
+  }
   function thumbSrc(ref, k) { return (S.thumbs[ref] && S.thumbs[ref][k]) || null; }
 
   /* ---- Aperçus conservés sur le téléphone (IndexedDB) ---- */
@@ -552,8 +557,7 @@
       if (_thFresh[ref] && !Object.keys(S.status[ref]).some(function (k) { return !thumbSrc(ref, k); })) { _adLoading[ref] = false; return renderAdminSoon(); }
       return api('thumbs', { ref: ref }).then(function (j) {
         _thFresh[ref] = true;
-        Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); });
-        _adLoading[ref] = false; renderAdminSoon();
+        return Promise.all(Object.keys(j.thumbs || {}).map(function (k) { return putThumb(ref, k, j.thumbs[k]); })).then(function () { _adLoading[ref] = false; renderAdminSoon(); });
       });
     }).catch(function () { _adLoading[ref] = 'ko'; });
   }
@@ -688,7 +692,7 @@
     idbForRef(ref).then(function (m) {
       S.thumbs[ref] = Object.assign({}, m, S.thumbs[ref] || {});
       if (_thFresh[ref] && !Object.keys(st(ref)).some(function (k) { return !thumbSrc(ref, k); })) return;
-      return api('thumbs', { ref: ref }).then(function (j) { _thFresh[ref] = true; Object.keys(j.thumbs || {}).forEach(function (k) { S.thumbs[ref][k] = j.thumbs[k]; idbSet(ref + '|' + k, j.thumbs[k]); }); });
+      return api('thumbs', { ref: ref }).then(function (j) { _thFresh[ref] = true; return Promise.all(Object.keys(j.thumbs || {}).map(function (k) { return putThumb(ref, k, j.thumbs[k]); })); });
     }).then(function () { _thL[ref] = false; deskRefreshSoon(); }).catch(function () { _thL[ref] = 'ko'; });
   }
   var _dkT = null; function deskRefreshSoon() { clearTimeout(_dkT); _dkT = setTimeout(function () { if ($('vDash').classList.contains('on')) renderDash(); if ($('drawer').classList.contains('on')) renderDrawer(); if ($('vAdmin').classList.contains('on')) renderAdmin(); }, 150); }

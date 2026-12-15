@@ -105,9 +105,41 @@ function thumbs_(ref) {
   sh.getRange(2, 1, n - 1, HEADERS.length).getValues().forEach(function (r) {
     if (String(r[1]) !== ref || !r[6]) return;
     var key = r[2] === 'L' ? ('L_' + r[4]) : (r[2] + '_' + (r[3] === 'éteinte' ? 'eteinte' : 'allumee'));
-    try { var b = DriveApp.getFileById(String(r[6])).getThumbnail(); if (b) out[key] = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) {}
+    try { out[key] = thumbOf_(String(r[6])); } catch (e) {}
   });
   return out;
+}
+
+/* Vignette d'une photo. Une photo « redressée » sur le Drive garde souvent ses pixels couchés avec une simple
+   étiquette EXIF d'orientation, que la vignette Drive ne suit pas toujours : dans ce cas on renvoie l'image
+   d'origine, que le navigateur affiche à l'endroit puis réduit lui-même. */
+function thumbOf_(id) {
+  var f = DriveApp.getFileById(id), ck = 'or_' + id + '_' + f.getLastUpdated().getTime(), cache = CacheService.getScriptCache();
+  var o = cache.get(ck), blob = null;
+  if (o === null) { blob = f.getBlob(); o = String(exifOrientation_(blob.getBytes())); cache.put(ck, o, 21600); }
+  if (+o > 1) { blob = blob || f.getBlob(); return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()); }
+  var t = f.getThumbnail(); return t ? 'data:' + t.getContentType() + ';base64,' + Utilities.base64Encode(t.getBytes()) : null;
+}
+/* Lit l'orientation EXIF (balise 0x0112) d'un JPEG ; 1 si absente */
+function exifOrientation_(b) {
+  var u = function (i) { return b[i] & 255; };
+  if (b.length < 4 || u(0) !== 0xFF || u(1) !== 0xD8) return 1;
+  var p = 2;
+  while (p + 4 < b.length && p < 131072) {
+    if (u(p) !== 0xFF) return 1;
+    var m = u(p + 1), len = (u(p + 2) << 8) | u(p + 3);
+    if (m === 0xDA || m === 0xD9) return 1;
+    if (m === 0xE1 && u(p + 4) === 0x45 && u(p + 5) === 0x78 && u(p + 6) === 0x69 && u(p + 7) === 0x66) {
+      var t = p + 10, le = u(t) === 0x49;
+      var r16 = function (i) { return le ? (u(i) | (u(i + 1) << 8)) : ((u(i) << 8) | u(i + 1)); };
+      var r32 = function (i) { return le ? (u(i) | (u(i + 1) << 8) | (u(i + 2) << 16) | (u(i + 3) << 24)) : ((u(i) << 24) | (u(i + 1) << 16) | (u(i + 2) << 8) | u(i + 3)); };
+      var ifd = t + r32(t + 4), n = r16(ifd);
+      for (var k = 0; k < n; k++) { var e = ifd + 2 + k * 12; if (r16(e) === 0x0112) return r16(e + 8) || 1; }
+      return 1;
+    }
+    p += 2 + len;
+  }
+  return 1;
 }
 
 /* État par bureau : { D104: { A1_allumee: {t, by, id}, ... } } */
